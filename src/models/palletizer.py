@@ -207,6 +207,15 @@ class Palletizer(Generic, EasyResource):  # noqa: F405  (Generic comes from the 
 
         # Route new verbs here: match the verb, call the method,
         # return what it returns.
+        # autopack: place while there is room, swap full trays.
+        if verb == "autopack":
+            max_boxes_to_pack = command.get("max_boxes_to_pack")
+            if max_boxes_to_pack is not None:
+                try:
+                    max_boxes_to_pack = int(max_boxes_to_pack)
+                except (TypeError, ValueError):
+                    return {"error": "max_boxes_to_pack must be a number"}
+            return await self.autopack(max_boxes_to_pack)
         # pack: fill the whole pattern, answer the count.
         if verb == "pack":
             return {"placed": await self.pack()}
@@ -317,6 +326,30 @@ class Palletizer(Generic, EasyResource):  # noqa: F405  (Generic comes from the 
         await self.show_box(seq, x, y, z_box)
         self.placed.append((x, y, z_box))
         return seq
+
+    async def autopack(self, max_boxes_to_pack=None):
+        """The loop: place while there is room, swap a full tray, stop at
+        max_boxes_to_pack."""
+        boxes_per_pallet = self.columns * self.rows * self.layers
+
+        if max_boxes_to_pack is None:
+            max_boxes_to_pack = boxes_per_pallet
+
+        placed = 0
+        while placed < max_boxes_to_pack:
+            # TODO 1: if there is no room, swap the tray and `continue`.
+            if not await self.pallet_has_room():
+                await self.swap_tray()
+                continue
+
+            # TODO 2: otherwise place one box.
+            await self.place()
+
+            placed += 1
+
+        result = {"Number Packed": placed, "Max Boxes": max_boxes_to_pack}
+        self.logger.info(f"autopack: {result}")
+        return result
 
     async def pack(self):
         """Pack the whole pallet, answer with the count."""
